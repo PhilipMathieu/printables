@@ -138,19 +138,20 @@ def test_the_sleeve_follows_the_head_at_the_fit_all_the_way_round():
 def test_the_camera_looks_down_by_the_tilt():
     p = Params()
     down = math.degrees(math.atan2(-p.forward[1], -p.forward[2]))
-    assert down == pytest.approx(25.0)
+    assert down == pytest.approx(15.0)
     assert np.dot(p.up, p.forward) == pytest.approx(0)
 
 
 def test_the_head_comes_as_close_to_the_glass_as_its_top_edge_allows():
     """Untilted the lens could sit 4mm off the pane; tilted, the head's top
     edge reaches the glass first, so the sleeve's top edge is exactly the
-    edge gap off it and the lens lands back about 13mm."""
+    edge gap off it and the lens lands further back the more it tilts."""
     p = Params()
     _, oh = p.outer_size
     top = p.on_face([[0.0, oh / 2]])[0]
     assert top[2] == pytest.approx(p.edge_gap)
-    assert 12 < p.pupil_height < 15
+    assert 7 < p.pupil_height < 10
+    assert 12 < Params(tilt=25.0).pupil_height < 15
     assert Params(tilt=0).pupil_height == pytest.approx(4.0)
 
 
@@ -162,27 +163,31 @@ def test_it_is_one_valid_solid(shroud):
     assert len(shroud.solids()) == 1
 
 
-@pytest.mark.parametrize("tilt", [25.0, 0.0], ids=["tilted", "square"])
-def test_nothing_in_the_part_overhangs_45_degrees(tilt):
+@pytest.mark.parametrize("params", [Params(), Params(tilt=25.0, margin=2.5),
+                                    Params(tilt=0.0)], ids=["15", "steepest", "square"])
+def test_nothing_in_the_part_overhangs_45_degrees(params):
     """Printed glass face down with no support, so every downward face but the
     plate itself has to be one FDM holds on its own: the sleeve leans by the
-    tilt and the lens chamber's sides by what the footprint asks."""
-    part = build(Params()) if tilt == 25.0 else build(Params(tilt=tilt))
+    tilt and the lens chamber's sides by what the footprint asks. Checked at
+    the default, at the steepest tilt that prints and square on."""
+    part = build(params)
     assert _lean(part) < 45
-    assert Params(tilt=tilt).chamber_lean <= MAX_LEAN
+    assert params.chamber_lean <= MAX_LEAN
 
 
 def test_both_chambers_and_the_skirt_come_off_the_plate(shroud):
     """All three seal against the glass and the plate face is the flat one.
     The picture's centre and the LEDs' patch of glass are open at the plate;
-    the skirt's wall and the partition between are plastic."""
+    the skirt's wall and the partition between are plastic. The lens
+    chamber's opening is the picture's footprint and the patch the sensors
+    below the lens look out through."""
     p = Params()
     assert shroud.bounding_box().min.Z == pytest.approx(0, abs=1e-6)
     axis = p.pupil + p.forward * (p.pupil_height / -p.forward[2])
     open_at = [(axis[0], axis[1]), (11.5, 15.0), (-11.5, 15.0)]
     for x, y in open_at:
         assert not shroud.is_inside((x, y, 0.1)), (x, y)
-    fp = p.footprint
+    fp = p.lens_glass
     lo, hi = fp.bounds[1], fp.bounds[3]
     for x, y in [(0.0, lo - p.wall / 2), (fp.bounds[2] + p.wall / 2, -15.0),
                  (0.0, hi + p.partition / 2)]:
@@ -275,24 +280,36 @@ def test_the_ir_leds_clear_the_partition(shroud):
             assert not shroud.is_inside(tuple(q)), name
 
 
-def test_the_top_of_each_led_beam_reaches_the_glass(shroud_mesh):
-    """The LEDs' axes reach the glass right at the partition, so the lower
-    half of each beam lands on it -- that is the light that would haze the
-    picture. The axis tipped 15 degrees up, and everything above it, gets out
-    to light the yard."""
-    p = Params()
+def _beam_blocked(params: Params, points, tris, half: float = 15.0) -> float:
+    """The share of rays within ``half`` degrees of an IR LED's axis that
+    meet the shroud before the glass."""
+    x, y = next((f[1], f[2]) for f in params.features if "IR LED" in f[0])
+    o = params.on_face([[x, y]], -0.2)[0]
+    side = np.array([1.0, 0, 0])
+    dirs = [params.forward]
+    for th in np.radians(np.linspace(0, half, 6)[1:]):
+        for ph in np.linspace(0, 2 * math.pi, 16, endpoint=False):
+            dirs.append(params.forward * math.cos(th) + math.sin(th) * (
+                math.cos(ph) * side + math.sin(ph) * params.up))
+    d = np.array(dirs)
+    origins = np.tile(o, (len(d), 1))
+    return float(_hits(points, tris, origins, d, _to_glass(origins, d)).mean())
+
+
+def test_the_ir_beams_get_out_at_the_default_tilt(shroud_mesh):
+    """At 15 degrees the LEDs' axes reach the glass clear of the partition,
+    so nearly all of each beam's core lights the yard."""
     points, tris = shroud_mesh
-    origins, dirs = [], []
-    for name, x, y, dia in p.features:
-        if "IR LED" not in name:
-            continue
-        o = p.on_face([[x, y]], -0.2)[0]
-        for up in (15.0, 30.0):
-            a = math.radians(up)
-            origins.append(o)
-            dirs.append(p.forward * math.cos(a) + p.up * math.sin(a))
-    o, d = np.array(origins), np.array(dirs)
-    assert not _hits(points, tris, o, d, _to_glass(o, d)).any()
+    assert _beam_blocked(Params(), points, tris) < 0.1
+
+
+def test_at_25_degrees_the_partition_takes_most_of_each_beam():
+    """Which is why the default is 15: tilt to 25 and the LEDs aim inside
+    the top of the picture, and the partition stops most of the beam's core
+    to keep it off the glass the lens looks through."""
+    steep = Params(tilt=25.0, margin=2.5)
+    points, tris = mesh(build(steep), tol=0.05)
+    assert _beam_blocked(steep, points, tris) > 0.5
 
 
 def test_the_faces_sensors_look_out_through_the_lens_chamber(shroud_mesh):

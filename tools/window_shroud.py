@@ -1,7 +1,7 @@
 """Make a window shroud from the command line, and look at it without a slicer.
 
     python -m tools.window_shroud
-    python -m tools.window_shroud --tilt 15 --fit 0.4
+    python -m tools.window_shroud --tilt 20 --fit 0.4
     python -m tools.window_shroud --coupon -o out/shroud_fit
 
 Every estimated camera dimension in geom.cameras has a flag here, so a set of
@@ -77,14 +77,13 @@ def _section_view(ax, points, tris, params: Params) -> None:
             ax.text(q[1] + 1.5, q[2] + 1, "IR LED axis", color="#b03a2e",
                     fontsize=7.5, ha="left", va="bottom")
             break
-    ax.text(lo + 30, -5, "← room floor", color=INK, fontsize=7.5,
+    ax.text(points[:, 1].min() + 2, -5, "← room floor", color=INK, fontsize=7.5,
             ha="left", va="bottom")
     ax.text(o[1] - 3, o[2] * 0.5, f"{c.fov_v + 2 * params.margin:.0f}°",
             color=LIGHT, fontsize=8.5, ha="center", va="center")
 
-    bb_y = (lo - 2, quad[:, 0].max() + 2)
-    ax.set_xlim(*bb_y)
-    ax.set_ylim(-4, quad[:, 1].max() + 2)
+    ax.set_xlim(min(lo, points[:, 1].min()) - 2, max(quad[:, 0].max(), points[:, 1].max()) + 2)
+    ax.set_ylim(-4, max(quad[:, 1].max(), points[:, 2].max()) + 2)
     ax.set_aspect("equal")
     ax.axis("off")
     ax.set_title(f"section · tilted {params.tilt:.0f}° down · lens "
@@ -111,11 +110,9 @@ def _plan_view(ax, points, tris, params: Params) -> None:
         ax.text(-q[0] + (-2.5 if left else 2.5), q[1], name, color=GLASS,
                 fontsize=7, va="center", ha="right" if left else "left")
 
-    x0, y0, x1, y1 = params.footprint.buffer(params.wall + params.flange + 2).bounds
-    _, oh = params.outer_size
-    y1 = max(y1, params.on_face([[0, oh / 2]])[0][1] + params.flange + 2)
-    ax.set_xlim(-x1, -x0)
-    ax.set_ylim(y0, y1)
+    lo, hi = points.min(axis=0), points.max(axis=0)
+    ax.set_xlim(-hi[0] - 2, -lo[0] + 2)
+    ax.set_ylim(lo[1] - 2, hi[1] + 2)
     ax.set_aspect("equal")
     ax.axis("off")
     ax.set_title("glass face, from outside", color=INK, fontsize=11)

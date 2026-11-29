@@ -8,15 +8,22 @@ one photographers use against shop windows: put the lens right up to the glass
 and black out everything around it.
 
 THE TILT. The camera is held looking ``tilt`` degrees down through the pane,
-25 by default, which is what a camera on an upstairs sill wants. That decides
-most of the shape. The head's top edge tips towards the glass and its bottom
-edge away, so the shroud is a wedge: thin at the top, deep at the bottom, with
-the camera's face as its sloping back wall. And the lens can come no closer to
-the glass than the top of the head allows, about 14mm on a C100 at 25 degrees,
-where untilted it could sit 4mm off. The C100's lens is close to a fisheye --
-117 degrees across the diagonal -- so the picture's lower corners now meet the
-pane at 75 degrees and the patch of glass the camera looks through is about
-86mm wide, half again as wide as the camera.
+15 by default. That decides most of the shape. The head's top edge tips
+towards the glass and its bottom edge away, so the shroud is a wedge: thin at
+the top, deep at the bottom, with the camera's face as its sloping back wall.
+And the lens can come no closer to the glass than the top of the head allows,
+about 9mm on a C100 at 15 degrees, where untilted it could sit 4mm off. The
+C100's lens is close to a fisheye -- 117 degrees across the diagonal -- so
+every millimetre further back widens the patch of glass the picture spans.
+
+Why 15 and not more. Tilting further pushes the lens back and spreads the
+picture fast: at 25 degrees the lens is 14mm off the glass, the picture's lower
+corners meet the pane at 75 degrees, and it spans 85 x 39mm of glass against
+40 x 20mm at 15. Worse, the IR LEDs sit only 10mm above the lens, so at 25 the
+LEDs' own axes reach the glass inside the top of the picture, and the
+partition that keeps their reflection off the lens stops most of each beam's
+core. At 15 almost all of the beam gets out. Past about 25 the lens chamber
+can no longer be printed without support at all; ``validate`` says so.
 
 So it is two chambers in one convex body, both open on the glass.
 
@@ -31,12 +38,11 @@ THE LED CHAMBER is the space in front of the face above the lens, where the
 two IR LEDs are. A partition between the chambers runs from the face, just
 above the bezel and below the LEDs, down to the glass. Infrared that the inner
 surface of the pane reflects comes back into the LED chamber and the partition
-stands between it and the lens. On the C100 the LEDs' own axes reach the glass
-right at the partition, since they are only 10mm above the lens on the face and
-the top of the picture rises off the lens axis at 30 degrees, so the lower part
-of each LED's beam lands on the partition rather than the glass. That is the
+stands between it and the lens. At 15 degrees the LEDs' beams reach the
+glass clear of the partition. At steeper tilts their axes land at the
+partition and the lower part of each beam lands on it instead: that is the
 light that would otherwise land on the glass inside the picture, where it
-hazes worst; the yard is lit by the upper part.
+hazes worst, but it is also most of the beam.
 
 THE SKIRT is everything outside the chambers: a sleeve that slides over the
 front of the camera's head, a lip inside it that the head's white rim sits on,
@@ -85,6 +91,7 @@ from build123d import (
 from scipy.spatial import ConvexHull
 from shapely.geometry import MultiPoint, Point, Polygon, box
 from shapely.geometry.polygon import orient
+from shapely.ops import unary_union
 
 from geom import cameras
 from geom.cameras import Camera
@@ -120,8 +127,9 @@ class Params:
     camera: Camera = cameras.TAPO_C100
     """The head this is cut for. Its estimated fields are the ones to measure."""
 
-    tilt: float = 25.0
-    """Degrees the camera looks down through the glass. 0 looks straight out."""
+    tilt: float = 15.0
+    """Degrees the camera looks down through the glass. 0 looks straight out.
+    See the module note for why 15 and not more."""
     standoff: float | None = None
     """Height of the face's centre above the glass, mm. None puts it as close
     as ``edge_gap`` and ``glass_gap`` allow, which is best optically: every
@@ -131,12 +139,12 @@ class Params:
     of the head the tilt brings nearest the pane."""
     glass_gap: float = 2.0
     """Clearance between the lens bezel's top edge and the glass."""
-    margin: float = 2.5
+    margin: float = 3.0
     """Degrees added all round the published field of view when sizing the
     lens chamber, so a camera a little off-square in the sleeve still sees no
-    shroud. A 0.3mm fit lets the head rock about half a degree, so 2.5 is
-    plenty; any more and, at 25 degrees, the chamber's lower corners lean past
-    what prints, because the squircle face pulls its corners in."""
+    shroud. A 0.3mm fit lets the head rock about half a degree, so this is
+    plenty. At a 25 degree tilt, use 2.5: any more and the chamber's lower
+    corners lean past what prints."""
 
     wall: float = 2.0
     """Skirt and sleeve wall, and the skirt's width round the chambers on the
@@ -321,6 +329,22 @@ class Params:
         return MultiPoint([tuple(p) for p in hits]).convex_hull.buffer(self.pad)
 
     @property
+    def lens_glass(self) -> Polygon:
+        """The lens chamber's opening on the glass: the footprint, and the
+        patch straight ahead of each sensor, port and light below the lens,
+        so those see out through open glass at any tilt."""
+        f = self.forward
+        patches = [self.footprint]
+        for name, x, y, dia in self.features:
+            if "IR LED" in name:
+                continue
+            ring = _ring(Point(x, y).buffer(dia / 2 + 0.5, quad_segs=8))
+            q = self.on_face(ring)
+            hits = q[:, :2] - (q[:, 2] / f[2])[:, None] * f[:2]
+            patches.append(MultiPoint([tuple(h) for h in hits]).convex_hull)
+        return unary_union(patches).convex_hull
+
+    @property
     def panel(self) -> Polygon:
         return Polygon(self.camera.outline("panel"))
 
@@ -487,13 +511,13 @@ def glass_outline(params: Params) -> Polygon:
     head = _ring(_head_outline(params))
     dropped = params.on_face(head)[:, :2]
     led = params.on_face(_ring(params.led_face))[:, :2]
-    inner = MultiPoint([tuple(q) for q in led]).union(params.footprint).convex_hull
+    inner = MultiPoint([tuple(q) for q in led]).union(params.lens_glass).convex_hull
     return inner.buffer(params.wall, quad_segs=12).union(
         MultiPoint([tuple(q) for q in dropped]).convex_hull).convex_hull
 
 
 def _lens_chamber_points(params: Params, grow: float = 0.0) -> np.ndarray:
-    glass = params.footprint.buffer(grow, quad_segs=12)
+    glass = params.lens_glass.buffer(grow, quad_segs=12)
     face = params.lens_face.buffer(grow, quad_segs=12)
     return np.vstack([_flat(glass, -CUT), params.on_face(_ring(face), CUT)])
 
@@ -559,6 +583,10 @@ def build(params: Params) -> Part:
         f = params.flange
         ring = glass_outline(params).buffer(f, quad_segs=12)
         part += hull(np.vstack([_flat(ring, 0.0), _flat(ring, params.flange_thickness)]))
+        # At a shallow tilt the head's top edge comes down within the
+        # flange's thickness of the glass: keep the flange out of its way.
+        part -= _face_plane(params) * extrude(
+            _sketch(params.sleeve_inner), amount=params.sleeve + params.camera.head_depth)
     part -= lens_chamber(params)
     part -= led_chamber(params)
     return part

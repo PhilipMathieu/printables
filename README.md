@@ -175,7 +175,7 @@ fits. `--set` prints the four sizes that tile the range between them.
 
 Lets an indoor camera look out through a window at night without seeing the
 room, or its own infrared LEDs, reflected in the glass. Cut for a Tapo C100,
-held looking 25° down. It is a wedge pressed against the pane, with the
+held looking 15° down. It is a wedge pressed against the pane, with the
 camera's face as its sloping back wall, a sleeve that slides over the head and
 a lip its rim sits on. Inside are two chambers, both open on the glass. The
 lens chamber is the convex hull of the picture's footprint on the glass and the
@@ -187,17 +187,17 @@ the two stops what the glass reflects of the LEDs from reaching the lens.
 ```sh
 python -m tools.window_shroud --coupon                     # the sleeve band only: check the fit first
 python -m tools.window_shroud                              # the shroud, from the estimated dimensions
-python -m tools.window_shroud --tilt 15 --head-w 56.2 --bezel-d 16.5
+python -m tools.window_shroud --tilt 20 --bezel-d 16.5
 ```
 
 The tilt sets most of the shape. The head's top edge reaches the glass first,
-so at 25° the lens sits about 14mm back rather than 4mm, and since the lens is
-close to a fisheye, 117° across the diagonal, its picture then spans about
-85 × 39mm of glass, which is why the part is 101 × 78 × 36mm. It also costs
-night vision: the IR LEDs are only 10mm above the lens, so at 25° the lower
-part of each beam lands inside the picture's footprint and is stopped by the
-partition, which is the point of it but leaves most of the beam's core on
-plastic. At 15° the beams clear it and the part is no wider than the head.
+so at 15° the lens sits about 9mm back rather than 4mm. The lens is close to
+a fisheye, 117° across the diagonal, so its picture then spans about
+40 × 20mm of glass and the part is 77 × 74 × 26mm. Tilting further costs
+twice over. At 25° the lens is 14mm back, the picture spans 85 × 39mm and the
+part grows to 101 × 78 × 36mm (with `--margin 2.5` to print). And the IR
+LEDs, only 10mm above the lens, then aim inside the top of the picture, so
+the partition stops most of each beam's core; at 15° the beams get out.
 `validate` refuses tilts where the picture would run along the glass or the
 lens chamber would overhang past 44°, which on a C100 is anything past
 25°. The field of view is sourced from TP-Link. The head is a 60mm squircle, not a
