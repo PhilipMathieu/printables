@@ -15,13 +15,18 @@ squarer (3.7), and 94% of the rim's width, so the rim shows about 1.7mm each
 side. It is square to within half a percent, and the lens sits within half a
 millimetre of the centre. The photo gives shape and proportions, not size.
 
-ESTIMATED numbers are everything else about the head and its face: how big the head
-is, where the lens sits, how far its bezel stands proud, where the light sensor
-and status light are. TP-Link publish none of it. These were measured off
-TP-Link's own three-quarter product photo, with the pixel scale taken from the
-spec's 98.9mm overall height and the face panel's foreshortening backed out by
-assuming it is square, which a published slim-shell remix of the C100's
-internals (a 52.6mm square board) agrees with. Expect them to be within a
+THE HEAD'S SIZE was then MEASURED by Philip with calipers: 60mm across, both
+ways, and 69.7mm corner to corner on the diagonal. The diagonal of a
+superellipse of half-width a is 2 * sqrt(2) * a * 2^(-1/n), so those two
+readings put n at 3.52 -- the same squareness the photo gave, from a
+different measurement. The face panel is scaled from the photo's 94%.
+
+ESTIMATED numbers are everything else about the head and its face: how far
+the lens bezel stands proud, how deep the head is, where the status light is.
+TP-Link publish none of it. These were measured off TP-Link's own
+three-quarter product photo, with the pixel scale taken from the spec's 98.9mm
+overall height. That photo also put the head at 56.6mm across, which Philip's
+calipers showed to be 3.4mm small, so treat these with the same caution. Expect them to be within a
 couple of millimetres, not tenths. Every one is a field, so measure the real
 camera with calipers and pass the numbers in rather than trusting these.
 
@@ -202,14 +207,15 @@ TAPO_C100 = Camera(
     lens_focal=3.15,
     lens_f_number=2.0,
     ir_nm=850,
-    # The size is estimated off the product photo; the shape is fitted to
-    # Philip's top-down photo of his own camera. See the module note.
-    head_w=56.6,
-    head_h=56.6,
-    head_n=3.5,
+    # Measured by Philip with calipers: 60mm across both ways, 69.7mm corner
+    # to corner, which puts the squircle's exponent at 3.52, as his photo
+    # did. The face panel is scaled off the photo. See the module note.
+    head_w=60.0,
+    head_h=60.0,
+    head_n=3.52,
     head_depth=22.0,
-    panel_w=53.2,
-    panel_h=53.2,
+    panel_w=56.4,
+    panel_h=56.4,
     panel_n=3.7,
     lens_x=0.0,
     lens_y=0.0,
