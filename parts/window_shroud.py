@@ -455,9 +455,13 @@ class Params:
 
 
 def _head_outline(params: Params) -> Polygon:
-    """The sleeve's outside, a hair proud of it, so the body under the sleeve
-    never leaves the sleeve's edge hanging over it."""
-    return params.sleeve_outer.buffer(0.05, quad_segs=16)
+    """The sleeve's outside, a little proud of it, so the body under the sleeve
+    never leaves the sleeve's edge hanging over it. 0.05 was too little: at
+    25 degrees the fuse of body and sleeve left slivers a hundred-thousandth
+    of a square millimetre across, took ten minutes, and gave a mesh with 274
+    open edges that the 3mf export refused. From 0.2 up it is clean in
+    seconds."""
+    return params.sleeve_outer.buffer(0.2, quad_segs=16)
 
 
 def _ring(poly: Polygon) -> np.ndarray:

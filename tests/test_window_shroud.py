@@ -163,6 +163,26 @@ def test_it_is_one_valid_solid(shroud):
     assert len(shroud.solids()) == 1
 
 
+@pytest.mark.parametrize("params", [Params(), Params(tilt=25.0, margin=2.5)],
+                         ids=["15", "steepest"])
+def test_the_mesh_is_closed_so_the_slicer_will_take_it(params):
+    """A solid can report valid and still tessellate to a mesh with open edges,
+    which the 3mf export refuses ("3mf mesh is invalid"). At 25 degrees a 0.05mm
+    overlap between body and sleeve gave 274 of them. Vertices are merged to a
+    micron and the zero-area triangles that leaves are dropped; every edge left
+    has to meet its reverse exactly once."""
+    points, tris = mesh(build(params), tol=0.01)
+    _, inverse = np.unique(np.round(points, 3), axis=0, return_inverse=True)
+    tris = inverse.reshape(-1)[tris]
+    tris = tris[~((tris[:, 0] == tris[:, 1]) | (tris[:, 1] == tris[:, 2])
+                  | (tris[:, 0] == tris[:, 2]))]
+    edges = np.concatenate([tris[:, [0, 1]], tris[:, [1, 2]], tris[:, [2, 0]]])
+    forward, counts = np.unique(edges, axis=0, return_counts=True)
+    assert (counts == 1).all(), "an edge used twice in the same direction"
+    seen = {(int(a), int(b)) for a, b in forward}
+    assert all((b, a) in seen for a, b in seen), "open edges"
+
+
 @pytest.mark.parametrize("params", [Params(), Params(tilt=25.0, margin=2.5),
                                     Params(tilt=0.0)], ids=["15", "steepest", "square"])
 def test_nothing_in_the_part_overhangs_45_degrees(params):
